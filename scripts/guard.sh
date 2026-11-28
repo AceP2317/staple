@@ -43,7 +43,9 @@ done
 # written out by hand, such as /tmp/x, still lands in the shared one. tsx keeps its compile cache in the temp
 # folder, so the cache is linked in rather than started empty, which made each tsx start about a second
 # slower. Removing the run folder removes that link and never the cache. A run stopped by force cannot clean
-# up, so a nightly run removes any run folder a day old.
+# up, so a nightly run removes any run folder a day old. Any other shared folder a guard reads is named, one
+# folder name a line, in scripts/guards/shared-temp-folders.txt, and is linked the same way. A shared folder
+# no list names starts empty in each run, so a guard reading it fails.
 RUN_TMP=""
 cleanup() {
   [ -n "$RUN_TMP" ] || return 0
@@ -60,9 +62,18 @@ if RUN_TMP="$(mktemp -d -t guard-run.XXXXXX 2>/dev/null)"; then
       [[ "$RUN_TMP" =~ ^/([a-zA-Z])/(.*)$ ]] && win="${BASH_REMATCH[1]^^}:\\${BASH_REMATCH[2]//\//\\}" ;;
     *) tsx="tsx-$EUID" ;;
   esac
-  if [ -d "$shared/$tsx" ] && ! MSYS=winsymlinks:nativestrict ln -s "$shared/$tsx" "$RUN_TMP/$tsx" 2>/dev/null; then
-    printf '(could not link the tsx cache into this run'\''s temp folder, so each tsx start runs about 1s slower)\n'
+  links=("$tsx")
+  if [ -f "$HERE/guards/shared-temp-folders.txt" ]; then
+    while IFS= read -r n || [ -n "$n" ]; do
+      n="${n%$'\r'}"
+      case "$n" in ''|'#'*|*/*|*\\*|.|..) ;; *) links+=("$n") ;; esac
+    done < "$HERE/guards/shared-temp-folders.txt"
   fi
+  for n in "${links[@]}"; do
+    if [ -d "$shared/$n" ] && ! MSYS=winsymlinks:nativestrict ln -s "$shared/$n" "$RUN_TMP/$n" 2>/dev/null; then
+      printf '(could not link %s from the shared temp folder into this run'\''s, so a guard reading it finds nothing there)\n' "$n"
+    fi
+  done
   export TMPDIR="$RUN_TMP" TEMP="$win" TMP="$win"
   # bash runs its EXIT trap after a stop only when that stop is trapped too.
   trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP; trap cleanup EXIT
