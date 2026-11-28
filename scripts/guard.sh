@@ -38,6 +38,44 @@ done
 # ponytail: a guard that leaves a program running in the background is not cleaned up after. The upgrade is to
 # start each guard in a process group of its own and stop the whole group when the guard returns.
 
+# Each run gives its guards a temp folder of their own and removes it at the end, so a guard that never cleans
+# up after itself leaves nothing behind. Programs find the temp folder through TMPDIR, TEMP or TMP, and a path
+# written out by hand, such as /tmp/x, still lands in the shared one. tsx keeps its compile cache in the temp
+# folder, so the cache is linked in rather than started empty, which made each tsx start about a second
+# slower. Removing the run folder removes that link and never the cache. A run stopped by force cannot clean
+# up, so a nightly run removes any run folder a day old.
+RUN_TMP=""
+cleanup() {
+  [ -n "$RUN_TMP" ] || return 0
+  rm -rf -- "$RUN_TMP" 2>/dev/null
+  [ -e "$RUN_TMP" ] && printf '(could not remove the temp folder %s; something still holds it open)\n' "$RUN_TMP"
+  return 0
+}
+if RUN_TMP="$(mktemp -d -t guard-run.XXXXXX 2>/dev/null)"; then
+  shared="${RUN_TMP%/*}"; win="$RUN_TMP"
+  case "$OSTYPE" in
+    msys*|cygwin*)
+      tsx="tsx-${USERNAME:-}"
+      # TEMP and TMP keep the C:\ form Windows gives them; TMPDIR keeps the /c/ form.
+      [[ "$RUN_TMP" =~ ^/([a-zA-Z])/(.*)$ ]] && win="${BASH_REMATCH[1]^^}:\\${BASH_REMATCH[2]//\//\\}" ;;
+    *) tsx="tsx-$EUID" ;;
+  esac
+  if [ -d "$shared/$tsx" ] && ! MSYS=winsymlinks:nativestrict ln -s "$shared/$tsx" "$RUN_TMP/$tsx" 2>/dev/null; then
+    printf '(could not link the tsx cache into this run'\''s temp folder, so each tsx start runs about 1s slower)\n'
+  fi
+  export TMPDIR="$RUN_TMP" TEMP="$win" TMP="$win"
+  # bash runs its EXIT trap after a stop only when that stop is trapped too.
+  trap 'exit 143' TERM; trap 'exit 130' INT; trap 'exit 129' HUP; trap cleanup EXIT
+  if [ "$tiers" != fast ]; then
+    for old in "$shared"/guard-run.??????; do
+      [ -d "$old" ] && [ ! -L "$old" ] && [ -n "$(find "$old" -maxdepth 0 -mmin +1440 2>/dev/null)" ] && rm -rf -- "$old"
+    done
+  fi
+else
+  RUN_TMP=""
+  printf '(could not make a temp folder for this run, so its guards write into the shared one)\n'
+fi
+
 # The milliseconds a fast guard is allowed, with the reason beside it in the same file. A slower run is noted
 # and never failed, because one run on a busy machine cannot show that a guard has grown slow.
 ALLOWED=""
