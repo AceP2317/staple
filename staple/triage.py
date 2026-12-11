@@ -141,7 +141,10 @@ def parse_followups(text, problems, phrases):
 def ask_claude_code(text, system=SYSTEM):
     """One prompt through Claude Code on the author's subscription, with every personal setting switched off."""
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
+    # crossSessionInbound refuse: a message from another Claude window would start a second turn, and the
+    # reply to it would replace the answer.
     run = subprocess.run([shutil.which("claude") or "claude", "-p", "--safe-mode", "--model", MODEL, "--effort", EFFORT,
+                          "--settings", json.dumps({"crossSessionInbound": "refuse"}),
                           "--output-format", "json", "--tools", "", "--no-session-persistence",
                           "--system-prompt", system],
                          input=text, capture_output=True, text=True, encoding="utf-8", env=env, timeout=600)
