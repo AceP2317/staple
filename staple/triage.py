@@ -142,9 +142,8 @@ def ask_claude_code(text, system=SYSTEM):
     """One prompt through Claude Code on the author's subscription, with every personal setting switched off."""
     env = {k: v for k, v in os.environ.items() if k != "ANTHROPIC_API_KEY"}
     # crossSessionInbound refuse: a message from another Claude window would start a second turn, and the
-    # reply to it would replace the answer. advisorModel "none": a run that loaded the author's settings was sent his
-    # saved advisor even with no tool, and "none" removed it (measured 2026-12-13 on this exact launch). His settings
-    # dropped that key on 2026-12-19, and "none" stays until Claude Code's advisor is gone after January 5.
+    # reply to it would replace the answer. advisorModel "none" keeps any advisor tool out of this run, whatever the
+    # author's own settings name; it comes out once Claude Code's advisor is gone after January 5.
     run = subprocess.run([shutil.which("claude") or "claude", "-p", "--safe-mode", "--model", MODEL, "--effort", EFFORT,
                           "--settings", json.dumps({"crossSessionInbound": "refuse", "advisorModel": "none"}),
                           "--output-format", "json", "--tools", "", "--no-session-persistence",
