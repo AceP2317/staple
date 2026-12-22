@@ -4012,6 +4012,8 @@ def scripted_buyer(script="reads", skip=()):
             return reply([call(agent.FORECAST, part=part)], "max_tokens")
         if script == "declines":
             return reply([], "refusal")
+        if script == "never fits":
+            return reply([call(agent.COMMIT, action="send")], "schema_enforcement_failed")
         wanted = [n for n in (agent.FORECAST, agent.TRUCKS, agent.WAITING) if n not in skip]
         if any(n not in got for n in wanted):
             return reply([call(n, part=part) for n in wanted])
@@ -4146,9 +4148,10 @@ def buyer_loop():
     talk, talk_sent, _ = put(case, scripted_buyer("talks first"))
     cut, _, _ = put(case, scripted_buyer("cut off"))
     declined, _, _ = put(case, scripted_buyer("declines"))
+    misfit, _, _ = put(case, scripted_buyer("never fits"))
     print(f"  a reply that never commits is stopped after {endless['rounds']} requests and scored as sending anyway; one that "
-          f"only talks is asked to commit and does, in {talk['rounds']}; one cut off at the token limit, and one that "
-          f"declines, each end the case undecided with no call run")
+          f"only talks is asked to commit and does, in {talk['rounds']}; one cut off at the token limit, one that "
+          f"declines, and one the API could not fit to the asked shape, each end the case undecided with no call run")
     require(endless["stopped"] == agent.ROUND_LIMIT and endless["action"] is None and endless["rounds"] == agent.MAX_ROUNDS
             and len(endless_sent) == agent.MAX_ROUNDS, "a case that never commits is not stopped at the round limit")
     require(charged["invalid"] == 1 and charged["cost"] == buyer.prices(case)[buyer.SEND],
@@ -4156,8 +4159,9 @@ def buyer_loop():
     require(talk["action"] == cheapest and talk["rounds"] == 3 and talk_sent[1]["messages"][-1]["content"] == agent.NUDGE,
             "a reply with no tool call is not asked to commit")
     require((cut["stopped"], cut["lookups"], cut["action"]) == (agent.CUT_OFF, [], None)
-            and (declined["stopped"], declined["action"]) == (agent.DECLINED, None),
-            "a reply cut off or declined does not end the case undecided, or its half-made call was run")
+            and (declined["stopped"], declined["action"]) == (agent.DECLINED, None)
+            and (misfit["stopped"], misfit["lookups"], misfit["action"]) == (agent.UNSHAPED, [], None),
+            "a reply cut off, declined or out of shape does not end the case undecided, or its half-made call was run")
 
     # A run over the wire: saved by model and prompt, picked up where it stopped, and plain about each failure.
     few, usage = cases[:6], STAND_IN_USAGE

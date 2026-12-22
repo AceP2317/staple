@@ -154,6 +154,7 @@ def decide(case, ask, model):
                      "messages": messages})
         out["rounds"] += 1
         out["usage"].update({k: v for k, v in (reply.get("usage") or {}).items() if type(v) is int})
+        # schema_enforcement_failed: the Claude API sends it from version 5.6 on, for a strict tool call that never fits.
         stopped = {"refusal": DECLINED, "max_tokens": CUT_OFF, "schema_enforcement_failed": UNSHAPED}.get(reply.get("stop_reason"))
         if stopped:        # a reply that ended this way may hold half a tool call, so none of its calls is run
             return {**out, "stopped": stopped}
