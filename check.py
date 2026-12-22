@@ -4419,7 +4419,7 @@ def buyer_card_faults(page, results):
     # Each point of the card twice: its words alone, and its markup with the hover hints.
     lines = [(html.unescape(re.sub(r"<[^>]+>", "", item)), html.unescape(item))
              for item in re.findall(r"<li>(.*?)</li>", page[start:page.index("</section>", start)], re.S)]
-    claude = {triage.named(m) for m in agent.MODELS}
+    claude = {triage.named(m) for m in agent.measured()}
     faults = []
     for r in report.rows(results, "buyer_scorecard"):
         want = [r["decider"], f"${r['lost_a_decision']:,.2f} a decision"]

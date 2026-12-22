@@ -28,6 +28,7 @@ from staple import triage
 from staple.buyer import ACTIONS, EXPEDITE, EXPEDITE_DAYS, REBOOK, RUSH, SEND, SHIFT, WAIT_DAY
 from staple.load import MOVE, REPEAT_VISIT
 
+# The models the next run asks, each the newest of its family. measured() names the ones already scored.
 MODELS = ("claude-haiku-5-5", "claude-opus-5-5")
 PRICED_ON = "2026-11-11"    # the day the prices below were read from the model list. Check them before a run.
 # Dollars for a million tokens in and out, as each model was listed that day.
@@ -44,7 +45,7 @@ WORKERS = 4            # cases asked at once
 SAVE_EVERY = 25        # cases between saves, so a stopped run keeps what it paid for
 BUSY = (429, 529)      # the API's answers for a rate limit reached and for an overload
 WAITS = (2, 5, 15, 45)  # seconds to wait before asking again after one of those
-ROUND_LIMIT, CUT_OFF, DECLINED = "round limit", "reply cut off", "declined"
+ROUND_LIMIT, CUT_OFF, DECLINED, UNSHAPED = "round limit", "reply cut off", "declined", "reply not in the asked shape"
 DATA = Path(__file__).resolve().parent.parent / "data"
 MARKUP = re.compile(r"</?[A-Za-z][^<>]*>")    # a tag, such as a tool call's own syntax leaves behind in a reply's words
 MONTH_NAMES = ("January", "February", "March", "April", "May", "June", "July", "August", "September", "October",
@@ -153,7 +154,7 @@ def decide(case, ask, model):
                      "messages": messages})
         out["rounds"] += 1
         out["usage"].update({k: v for k, v in (reply.get("usage") or {}).items() if type(v) is int})
-        stopped = {"refusal": DECLINED, "max_tokens": CUT_OFF}.get(reply.get("stop_reason"))
+        stopped = {"refusal": DECLINED, "max_tokens": CUT_OFF, "schema_enforcement_failed": UNSHAPED}.get(reply.get("stop_reason"))
         if stopped:        # a reply that ended this way may hold half a tool call, so none of its calls is run
             return {**out, "stopped": stopped}
         content = reply.get("content") or []
@@ -304,11 +305,23 @@ def words(cases, answers):
             "ran_on": sum(any(as_written(a[f])[1] for f in ("reason", "note")) for _, a in made)}
 
 
+def measured():
+    """The models whose saved decisions are scored, one for each of MODELS: that model once it has a file of its
+    own, and until then the newest model of its family that has one."""
+    out = []
+    for model in MODELS:
+        family = model.rsplit("-", len(model.split("-")) - 2)[0]
+        found = [f.stem[len("buyer-"):] for f in DATA.glob(f"buyer-{family}-*.json")]
+        newest = max(found, key=lambda m: [int(n) for n in m[len(family) + 1:].split("-")], default=model)
+        out.append(model if model in found else newest)
+    return tuple(out)
+
+
 def scored(cases):
     """Each model whose saved decisions cover every case, as (its name, the model, the decisions), and one
     sentence for each saved file that cannot be scored as it stands."""
     found, left = [], []
-    for model in MODELS:
+    for model in measured():
         file = kept(model)
         if file is None:
             continue
@@ -326,12 +339,13 @@ def scored(cases):
 def leading(conn):
     """The scored model whose decisions lost the fewest dollars, as (its name, its decisions), or None when no
     model is scored. A tie goes to the model listed first."""
-    names = [triage.named(m) for m in MODELS]
+    models = measured()
+    names = [triage.named(m) for m in models]
     lost = {d: v for d, v in conn.execute("SELECT decider, lost FROM buyer_score") if d in names}
     if not lost:
         return None
     best = min(lost, key=lambda d: (lost[d], names.index(d)))
-    return best, saved(MODELS[names.index(best)])
+    return best, saved(models[names.index(best)])
 
 
 def run(found, model, key, cap, url=triage.API_URL, fresh=False):

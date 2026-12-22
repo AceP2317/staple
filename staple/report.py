@@ -1329,7 +1329,7 @@ def build_report(results, week, stamp_text, day):
     bought = {r["decider"]: r for r in rows(results, "buyer_scorecard")}
     engine, borrowed = bought[buyer.ARITHMETIC], bought[buyer.CONTROL]
     sends, rushes = (bought[name] for name, _ in buyer.RULES[1:])
-    claudes = [(m, bought[triage.named(m)]) for m in agent.MODELS if triage.named(m) in bought]
+    claudes = [(m, bought[triage.named(m)]) for m in agent.measured() if triage.named(m) in bought]
     if (engine["dollars_lost"] or engine["chose_cheapest"] != engine["decisions"]
             or not all(r["dollars_lost"] > 0 for r in (sends, rushes, borrowed))):
         raise ValueError("the buyer's card says the engine's arithmetic loses nothing and that each fixed rule and the "
