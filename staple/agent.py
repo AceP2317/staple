@@ -29,14 +29,14 @@ from staple.buyer import ACTIONS, EXPEDITE, EXPEDITE_DAYS, REBOOK, RUSH, SEND, S
 from staple.load import MOVE, REPEAT_VISIT
 
 # The models the next run asks, each the newest of its family. measured() names the ones already scored.
-MODELS = ("claude-haiku-5-5", "claude-opus-5-5")
+MODELS = ("claude-haiku-5-5", "claude-opus-5-6")
 PRICED_ON = "2026-11-11"    # the day the prices below were read from the model list. Check them before a run.
 # Dollars for a million tokens in and out, as each model was listed that day.
 # These are Haiku's prices for a prompt of up to 100,000 tokens, and a case here sends a few thousand.
-PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-5": (4.00, 20.00)}
+PRICES = {"claude-haiku-5-5": (0.10, 0.50), "claude-sonnet-5-6": (2.00, 10.00), "claude-sonnet-5-5": (2.00, 10.00), "claude-opus-5-6": (4.00, 20.00), "claude-opus-5-5": (4.00, 20.00)}
 CACHE_WRITE = 1.25     # a cached token's price to write, kept five minutes, as a share of the input price
 # A cached token's price to read, as a share of the input price. It differs by model.
-CACHE_READ = {"claude-haiku-5-5": 0.10, "claude-sonnet-5-5": 0.05, "claude-opus-5-5": 0.05}
+CACHE_READ = {"claude-haiku-5-5": 0.10, "claude-sonnet-5-6": 0.05, "claude-sonnet-5-5": 0.05, "claude-opus-5-6": 0.05, "claude-opus-5-5": 0.05}
 EFFORT = "medium"
 MAX_TOKENS = 8000      # the ceiling on one reply, its thinking included
 MAX_ROUNDS = 6         # the requests one case may take before it is left undecided
